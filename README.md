@@ -31,16 +31,13 @@ flowchart TD
 
 ## Prompt-to-Query Walkthrough (LangSmith Traces)
 
-Below is how a user question flows through the LangGraph pipeline in LangSmith:
+Below is how user questions are converted into SQL inside `ChatGroq` (`qwen/qwen3.8-27b`) in LangSmith:
 
-- **1. LangSmith Trace & `ChatGroq` (`qwen/qwen3.8-27b`) SQL Generation:** The `generate_sql` call receives the read-only schema prompt and outputs a clean `JOIN` + `GROUP BY` query for *"Show the top 10 police stations by number of registered cases."*
-  ![ChatGroq SQL Generation Trace](Proofs/PromtToQuery/Screenshot%202026-12-18%20at%209.01.24%E2%80%AFPM.png)
+- **1. Aggregation Query (`Show the top 10 police stations by number of registered cases`):** `ChatGroq` receives the read-only schema prompt and outputs a `JOIN` + `GROUP BY` + `LIMIT 10` SQL query.
+  ![Aggregation SQL Generation in LangSmith](Proofs/PromtToQuery/image%20copy.png)
 
-- **2. Generated SQL Output Inspection:** Inspecting the exact `SELECT ... JOIN Unit ... ORDER BY Total_Cases DESC LIMIT 10` output before execution.
-  ![Generated SQL Output in LangSmith](Proofs/PromtToQuery/Screenshot%202026-12-18%20at%209.01.39%E2%80%AFPM.png)
-
-- **3. Full LangGraph Node Execution Tree:** Per-node latency breakdown (`translation_input`, `intent_router`, `query_splitter`, `generate_sql`, `execute_sql`, `analyze_data`, `translation_output`) and state fields for *"Count cases grouped by crime group name."*
-  ![Full LangGraph Execution Tree](Proofs/PromtToQuery/Screenshot%202026-12-18%20at%209.02.59%E2%80%AFPM.png)
+- **2. Multi-Table Join Output:** `ChatGroq` generating a multi-table `JOIN` across `Accused`, `CaseMaster`, `Employee`, and `Unit`.
+  ![Multi-Table Join SQL Output in LangSmith](Proofs/PromtToQuery/image.png)
 
 ## Evaluation Setup (DeepEval + Golden Dataset + LangSmith)
 
