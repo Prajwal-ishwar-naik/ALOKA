@@ -4,6 +4,24 @@ Aloka Intelligence is a natural language-to-SQL assistant built with Python, Fas
 
 ## How the Pipeline Works
 
+```mermaid
+flowchart TD
+    START([__start__]) --> translation_input["translation_input (Bhashini only for non-ASCII)"]
+    translation_input --> intent_router["intent_router"]
+    intent_router -.-> chat_response["chat_response"]
+    intent_router -.-> query_splitter["query_splitter (fast-path single-clause)"]
+    query_splitter --> generate_sql["generate_sql (temperature=0)"]
+    generate_sql --> execute_sql["execute_sql (pool_pre_ping=True)"]
+    execute_sql -.-> self_correct["self_correct"]
+    self_correct --> execute_sql
+    execute_sql -.-> next_query_node["next_query_node"]
+    next_query_node -.-> generate_sql
+    next_query_node -.-> analyze_data["analyze_data (grounded SQL summary)"]
+    analyze_data --> translation_output["translation_output"]
+    chat_response --> translation_output
+    translation_output --> END([__end__])
+```
+
 ![LangGraph Execution Flow](docs/assets/langgraph_flow.png)
 
 1. **Input & Translation Middleware:** Checks whether the incoming question contains non-ASCII or Kannada characters. Only non-ASCII queries call Bhashini (`BhashiniTranslator`); plain English inputs skip straight through.
