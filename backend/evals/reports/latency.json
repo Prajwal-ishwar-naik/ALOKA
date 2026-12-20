@@ -313,7 +313,7 @@
     {
       "id": "L1-06",
       "category": "cyber",
-      "query": "Analyze threat IP 185.220.101.45",
+      "query": "Analyze threat IP <REDACTED_IP>",
       "intent": "CYBER",
       "total_ms": 7229.51,
       "node_ms": {
