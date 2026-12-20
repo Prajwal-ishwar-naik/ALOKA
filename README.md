@@ -22,8 +22,6 @@ flowchart TD
     translation_output --> END([__end__])
 ```
 
-![LangGraph Execution Flow](docs/assets/langgraph_flow.png)
-
 1. **Input & Translation Middleware:** Checks whether the incoming question contains non-ASCII or Kannada characters. Only non-ASCII queries call Bhashini (`BhashiniTranslator`); plain English inputs skip straight through.
 2. **Intent Router (`intent_router`):** Classifies the request into `DATABASE` (needs a SQL query) or `CHAT` (can be answered directly without touching the database).
 3. **Query Splitter (`query_splitter`):** Splits multi-part questions into separate sub-queries. Single-clause questions take a fast path and skip the splitter LLM call to save a round trip.
