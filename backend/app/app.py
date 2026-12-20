@@ -1,5 +1,11 @@
 import os
+import time
 import logging
+from dotenv import load_dotenv
+
+# Ensure .env (including LangSmith tracing vars) is loaded before LangChain/LangGraph imports
+load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), override=False)
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -9,8 +15,8 @@ from typing import Any, Dict, List, Optional
 import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-# Import the compiled LangGraph agent
-from app.agent import agent_app
+# Import the compiled LangGraph agent and telemetry helpers
+from app.agent import agent_app, start_telemetry_context
 
 # Configure logging — filter out browser-extension tracker spam
 class _SuppressTrackerFilter(logging.Filter):
@@ -149,23 +155,32 @@ async def handle_query(request: QueryRequest, role: str = Depends(verify_token))
             raise HTTPException(status_code=403, detail="Non-read-only queries are strictly prohibited.")
 
         try:
+            t_lane2_start = time.perf_counter()
             from db.database import get_db_connection
             from sqlalchemy import text as sa_text
+            t_db0 = time.perf_counter()
             engine = get_db_connection()
             with engine.connect() as conn:
                 result = conn.execute(sa_text(paginated_sql))
                 results = [dict(row._mapping) for row in result.fetchall()] if result.returns_rows else []
+            mysql_ms = round((time.perf_counter() - t_db0) * 1000.0, 2)
+            lane2_total_ms = round((time.perf_counter() - t_lane2_start) * 1000.0, 2)
 
             has_more = len(results) > limit
             final_data = results[:limit]
 
-            logger.info(f"⚡ PAGINATION HIT: bypassed LLM. offset={offset}, has_more={has_more}, returning {len(final_data)} rows")
+            logger.info(f"⚡ PAGINATION HIT: bypassed LLM. offset={offset}, has_more={has_more}, returning {len(final_data)} rows ({lane2_total_ms}ms)")
 
             return {
                 "data": final_data,
                 "total": len(final_data), # Return the length of final_data for consistency
                 "has_more": has_more,
-                "sql_used": clean_sql
+                "sql_used": clean_sql,
+                "telemetry": {
+                    "lane": "lane2_pagination",
+                    "total_ms": lane2_total_ms,
+                    "mysql_ms": mysql_ms
+                }
             }
         except Exception as e:
             logger.error(f"Error executing pagination query: {e}")
@@ -202,9 +217,12 @@ async def handle_query(request: QueryRequest, role: str = Depends(verify_token))
     }
     
     try:
+        t_lane1_start = time.perf_counter()
+        telemetry_ctx = start_telemetry_context()
         # Invoke the compiled agent graph with thread config
         config = {"configurable": {"thread_id": request.session_id or "default-thread"}}
         result = await agent_app.ainvoke(initial_state, config=config)
+        lane1_total_ms = round((time.perf_counter() - t_lane1_start) * 1000.0, 2)
         
         response_data = {
             "response": result["final_output"],
@@ -213,7 +231,16 @@ async def handle_query(request: QueryRequest, role: str = Depends(verify_token))
             "all_generated_sql": result.get("all_generated_sql", []),
             "all_sql_results": result.get("all_sql_results", []),
             "all_pagination": result.get("all_pagination", []),
-            "chart_metadata": result.get("chart_metadata")
+            "chart_metadata": result.get("chart_metadata"),
+            "telemetry": {
+                "lane": "lane1_agent",
+                "total_ms": lane1_total_ms,
+                "node_ms": telemetry_ctx.get("node_ms", {}),
+                "llm_calls_ms": telemetry_ctx.get("llm_calls", []),
+                "ttft_ms": telemetry_ctx.get("ttft_ms", []),
+                "mysql_ms": telemetry_ctx.get("mysql_ms", []),
+                "langsmith_project": os.getenv("LANGCHAIN_PROJECT", "Aloka-Intelligence"),
+            }
         }
         
         # Cache response

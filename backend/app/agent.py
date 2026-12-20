@@ -1,4 +1,6 @@
 import os
+import time
+from contextvars import ContextVar
 from dotenv import load_dotenv
 
 # Force load the variables from the .env file
@@ -10,20 +12,49 @@ import requests
 import re
 import json
 from typing import TypedDict, List, Any, Optional
-from langchain_core.tools import tool
+import groq
 from langchain_groq import ChatGroq
 
 
 # ==================================================
-# CLOUD GROQ LLM INITIALIZATION
+# CLOUD GROQ LLM INITIALIZATION (MULTI-KEY ROTATION)
 # ==================================================
 print("⚡ Initializing Cloud AI Engine via Groq...")
 
-llm = ChatGroq(
-    model="openai/gpt-oss-120b",  # High-parameter 120B model with a fresh token bucket
-    api_key=os.getenv("GROQ_API_KEY"),
-    temperature=0
-)
+def _load_groq_keys() -> List[str]:
+    raw_pool = os.getenv("GROQ_API_KEYS", "")
+    keys = [k.strip() for k in raw_pool.split(",") if k.strip()]
+    if not keys:
+        single = os.getenv("GROQ_API_KEY", "").strip()
+        if single:
+            keys = [single]
+    return keys
+
+_GROQ_API_KEYS: List[str] = _load_groq_keys()
+_GROQ_KEY_INDEX: int = 0
+_GROQ_MODEL_NAME: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
+def _make_groq_llm(api_key: Optional[str]) -> ChatGroq:
+    return ChatGroq(
+        model=_GROQ_MODEL_NAME,
+        api_key=api_key,
+        temperature=0,
+    )
+
+llm = _make_groq_llm(_GROQ_API_KEYS[0] if _GROQ_API_KEYS else None)
+
+def _rotate_groq_key() -> bool:
+    """Advances to the next Groq API key and re-initializes `llm`. Never logs key values."""
+    global _GROQ_KEY_INDEX, llm
+    if len(_GROQ_API_KEYS) <= 1:
+        return False
+    prev_idx = _GROQ_KEY_INDEX
+    _GROQ_KEY_INDEX = (_GROQ_KEY_INDEX + 1) % len(_GROQ_API_KEYS)
+    logger.warning(
+        f"Groq rate limit hit on key #{prev_idx + 1}; rotating to key #{_GROQ_KEY_INDEX + 1}/{len(_GROQ_API_KEYS)}."
+    )
+    llm = _make_groq_llm(_GROQ_API_KEYS[_GROQ_KEY_INDEX])
+    return True
 from sqlalchemy import text
 from urllib.parse import quote_plus
 
@@ -41,21 +72,6 @@ from app.translation_middleware import BhashiniTranslator
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-
-@tool
-def analyze_threat_ip(ip_address: str) -> str:
-    """Analyzes an IP address using a threat intelligence API."""
-    try:
-        response = requests.get(f"http://ip-api.com/json/{ip_address}", timeout=5)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("status") == "success":
-                # Mock threat logic
-                threat = "High" if data.get("countryCode") in ["RU", "CN", "KP"] else "Medium" if data.get("countryCode") != "IN" else "Low"
-                return f"**IP Analysis: {ip_address}**\n- **Country**: {data.get('country')}\n- **Region**: {data.get('regionName')}\n- **ISP**: {data.get('isp')}\n- **Threat Level**: {threat} (Mocked)"
-        return f"IP Analysis failed for {ip_address}"
-    except Exception as e:
-        return f"Error analyzing IP: {str(e)}"
 
 # ==================================================
 # 1. GRAPH STATE DEFINITION
@@ -88,6 +104,34 @@ class State(TypedDict):
     analytical_summary: str
     final_output: str
     chat_history: Optional[List[dict]]
+    telemetry: Optional[dict]
+
+
+# ==================================================
+# LIGHTWEIGHT TELEMETRY CONTEXT (P50 / P95 / TTFT)
+# ==================================================
+_TELEMETRY_CTX: ContextVar[Optional[dict]] = ContextVar("aloka_telemetry", default=None)
+
+def start_telemetry_context() -> dict:
+    """Initializes a per-request telemetry dictionary in ContextVar."""
+    ctx = {
+        "node_ms": {},
+        "llm_calls": [],
+        "ttft_ms": [],
+        "mysql_ms": [],
+        "first_pass_sql": None,
+        "first_pass_error": None,
+    }
+    _TELEMETRY_CTX.set(ctx)
+    return ctx
+
+def get_telemetry_context() -> Optional[dict]:
+    return _TELEMETRY_CTX.get()
+
+def _record_node_ms(node_name: str, elapsed_ms: float) -> None:
+    ctx = _TELEMETRY_CTX.get()
+    if ctx is not None:
+        ctx["node_ms"][node_name] = round(ctx["node_ms"].get(node_name, 0.0) + elapsed_ms, 2)
 
 
 # ==================================================
@@ -95,26 +139,55 @@ class State(TypedDict):
 # ==================================================
 async def query_llm(prompt: str, system_prompt: str = "", chat_history: Optional[List[dict]] = None) -> str:
     """
-    Queries the cloud Groq LLM via the ChatGroq wrapper.
-    Passes structured chat messages for proper context handling.
+    Queries the cloud Groq LLM via the ChatGroq wrapper with automatic multi-key
+    429 rate-limit rotation and TTFT/latency telemetry.
     """
-    try:
-        messages = [{"role": "system", "content": system_prompt}]
-        if chat_history:
-            for msg in chat_history:
-                role = msg.get("role", "")
-                content = msg.get("content", "")
-                if role in ["user", "assistant"] and content:
-                    messages.append({"role": role, "content": content})
-        messages.append({"role": "user", "content": prompt})
+    messages = [{"role": "system", "content": system_prompt}]
+    if chat_history:
+        for msg in chat_history:
+            role = msg.get("role", "")
+            content = msg.get("content", "")
+            if role in ["user", "assistant"] and content:
+                messages.append({"role": role, "content": content})
+    messages.append({"role": "user", "content": prompt})
 
-        response = await llm.ainvoke(messages)
-        return response.content.strip()
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        logger.error(f"Raw LLM Crash: {str(e)}")
-        return f"Raw Backend Crash: {str(e)}"
+    ctx = _TELEMETRY_CTX.get()
+    max_attempts = max(1, len(_GROQ_API_KEYS))
+    last_error: Optional[Exception] = None
+
+    for attempt in range(max_attempts):
+        t0 = time.perf_counter()
+        try:
+            if ctx is not None:
+                chunks = []
+                ttft_recorded = False
+                async for chunk in llm.astream(messages):
+                    if not ttft_recorded and getattr(chunk, "content", None):
+                        ctx["ttft_ms"].append(round((time.perf_counter() - t0) * 1000.0, 2))
+                        ttft_recorded = True
+                    if getattr(chunk, "content", None):
+                        chunks.append(chunk.content)
+                total_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                if not ttft_recorded:
+                    ctx["ttft_ms"].append(total_ms)
+                ctx["llm_calls"].append(total_ms)
+                return "".join(chunks).strip()
+
+            response = await llm.ainvoke(messages)
+            return response.content.strip()
+        except Exception as e:
+            last_error = e
+            err_str = str(e).lower()
+            is_rate_limit = isinstance(e, groq.RateLimitError) or "429" in err_str or "rate_limit" in err_str
+            if is_rate_limit and attempt < max_attempts - 1 and _rotate_groq_key():
+                continue
+            import traceback
+            traceback.print_exc()
+            logger.error(f"Raw LLM Crash: {str(e)}")
+            return f"Raw Backend Crash: {str(e)}"
+
+    logger.error(f"Raw LLM Crash after exhausting all keys: {str(last_error)}")
+    return f"Raw Backend Crash: {str(last_error)}"
 
 
 # ==================================================
@@ -122,10 +195,14 @@ async def query_llm(prompt: str, system_prompt: str = "", chat_history: Optional
 # ==================================================
 
 async def translation_input_node(state: State) -> State:
-    """Translates the user query from Kannada to English."""
-    logger.info(f"Node [translation_input]: Processing query '{state['user_query']}'")
-    translator = BhashiniTranslator()
-    translated = await translator.translate_to_english(state["user_query"])
+    """Translates the user query from Kannada to English (skips translator for pure ASCII/English)."""
+    raw_query = state["user_query"]
+    logger.info(f"Node [translation_input]: Processing query '{raw_query}'")
+    if re.search(r"[^\x00-\x7F]", raw_query):
+        translator = BhashiniTranslator()
+        translated = await translator.translate_to_english(raw_query)
+    else:
+        translated = raw_query
     
     return {
         **state,
@@ -147,14 +224,13 @@ async def intent_router_node(state: State) -> State:
         "You are an Intent Classifier for the Karnataka State Police database AI. "
         "Classify the user's input into exactly one of two categories: 'CHAT' or 'DATABASE'. "
         "Rule: If the user is greeting, asking general questions, or chatting, output 'CHAT'. "
-        "If the user asks to analyze, scan, or trace an IP address, you MUST output 'CYBER'. "
         "If the user is asking to find, search, show, or analyze specific cases, accused persons, or records, output 'DATABASE'. "
-        "Return ONLY the word CHAT, DATABASE, or CYBER."
+        "Return ONLY the word CHAT or DATABASE."
     )
     prompt = f"User Request: {state['translated_query']}\nIntent:"
     intent = await query_llm(prompt, system_prompt, state.get("chat_history"))
     intent = intent.strip().upper()
-    if intent not in ["CHAT", "DATABASE", "CYBER"]:
+    if intent not in ["CHAT", "DATABASE"]:
         intent = "DATABASE" # fallback default
         
     logger.info(f"Detected Intent: {intent}")
@@ -164,29 +240,6 @@ async def intent_router_node(state: State) -> State:
         "intent": intent
     }
 
-
-
-async def cyber_node(state: State) -> State:
-    logger.info("Node [cyber_node]: Processing IP threat analysis.")
-    # Extract IP using regex
-    ip_match = re.search(r'\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b', state["translated_query"])
-    if ip_match:
-        ip = ip_match.group(0).strip()
-        # Call the tool directly
-        result = analyze_threat_ip.invoke({"ip_address": ip})
-    else:
-        result = "No valid IP address found in the query."
-        
-    return {
-        **state,
-        "analytical_summary": result,
-        "all_sql_results": [[]],
-        "all_generated_sql": ["CYBER_INTEL"],
-        "all_pagination": [{"has_more": False}],
-        "sql_results": [],
-        "generated_sql": "CYBER_INTEL",
-        "sql_error": ""
-    }
 
 async def chat_response_node(state: State) -> State:
     """Handles general chitchat seamlessly without executing SQL."""
@@ -227,8 +280,25 @@ async def chat_response_node(state: State) -> State:
 
 
 async def query_splitter_node(state: State) -> State:
-    """Splits a bulk query into distinct questions."""
-    logger.info("Node [query_splitter]: Splitting query if necessary.")
+    """Splits a bulk query into distinct questions (fast-paths single-clause queries)."""
+    q_text = state["translated_query"].strip()
+    lower_q = q_text.lower()
+    is_multi = (
+        " and " in lower_q
+        or ";" in q_text
+        or " & " in q_text
+        or " also " in lower_q
+        or q_text.count("?") > 1
+    )
+    if not is_multi:
+        logger.info("Node [query_splitter]: Single-clause query detected; skipping LLM splitter.")
+        return {
+            **state,
+            "queries": [q_text],
+            "current_query_index": 0,
+        }
+
+    logger.info("Node [query_splitter]: Multi-clause candidate; splitting via LLM.")
     system_prompt = (
         "You are an AI that splits a user's prompt into a JSON array of distinct analytical database queries. "
         "If the user asks multiple separate questions (e.g., 'Show me active cases and list all police stations'), "
@@ -325,7 +395,7 @@ async def generate_sql_node(state: State) -> State:
     
     return {
         **state,
-        "generated_sql": sql
+        "generated_sql": sql,
     }
 
 
@@ -385,31 +455,40 @@ async def execute_sql_node(state: State) -> State:
             "retry_count": state.get("retry_count", 0) + 1
         }
         
+    ctx = _TELEMETRY_CTX.get()
+    if ctx is not None and state.get("retry_count", 0) == 0 and ctx.get("first_pass_sql") is None:
+        ctx["first_pass_sql"] = clean_sql
+
     try:
+        t_db0 = time.perf_counter()
         engine = get_db_connection()
         with engine.connect() as conn:
             result = conn.execute(text(paginated_sql))
             results = [dict(row._mapping) for row in result.fetchall()] if result.returns_rows else []
+        if ctx is not None:
+            ctx["mysql_ms"].append(round((time.perf_counter() - t_db0) * 1000.0, 2))
             
-            total_records = len(results)
+        total_records = len(results)
+        
+        if total_records == 0:
+            logger.warning("Query returned 0 rows — tables may be empty or query is too restrictive.")
+        else:
+            logger.info(f"Query returned {total_records} total row(s).")
+        
+        # ── Python-side pagination slicing ──
+        first_page = results[:limit]
             
-            if total_records == 0:
-                logger.warning("Query returned 0 rows — tables may be empty or query is too restrictive.")
-            else:
-                logger.info(f"Query returned {total_records} total row(s).")
-            
-            # ── Python-side pagination slicing ──
-            first_page = results[:limit]
-                
-            return {
-                **state,
-                "generated_sql": clean_sql,           # Save clean SQL for frontend caching/pagination
-                "sql_results": first_page,          # First 15 rows for the initial response
-                "sql_results_total": total_records,  # True count (up to 16) for accurate has_more calculation in next node
-                "sql_error": ""                       # Clear previous errors
-            }
+        return {
+            **state,
+            "generated_sql": clean_sql,           # Save clean SQL for frontend caching/pagination
+            "sql_results": first_page,          # First 15 rows for the initial response
+            "sql_results_total": total_records,  # True count (up to 16) for accurate has_more calculation in next node
+            "sql_error": ""                       # Clear previous errors
+        }
     except Exception as e:
         logger.error(f"SQL execution error: {e}")
+        if ctx is not None and state.get("retry_count", 0) == 0 and ctx.get("first_pass_error") is None:
+            ctx["first_pass_error"] = str(e)
         return {
             **state,
             "sql_error": str(e),
@@ -558,6 +637,8 @@ async def analyze_data_node(state: State) -> State:
         "  \"message\": \"[Your analytical summary here in English, using the formatting instructions below]\"\n"
         "}\n\n"
         "LANE 2: SECURE DATABASE RULES\n"
+        "- STRICT GROUNDING RULE: Only state facts, entity names, and numbers directly present in the SQL results provided below. If the SQL result is empty or failed with an execution error, state that plainly (e.g., 'No matching records were returned' or 'The database query encountered an execution error') and NEVER extrapolate, fabricate, or guess numbers.\n"
+        "- DIRECT ANSWER RULE: Answer the user's question directly and clearly in a concise 1-3 sentence summary (or a clean bullet list of the top rows) based strictly on the retrieved data, rather than returning raw fragments or refusing to summarize.\n"
         "- Summarize the retrieved database records clearly and professionally without using brackets or tags.\n"
         "- When summarizing SQL results, you will be given the TOTAL row count and a small data sample. You MUST state the true total row count in your analysis (e.g., 'The database found 800 records'). You MUST NEVER claim the total data size is only 5 rows just because you were only shown a 5-row sample. Base your summary on the total count provided.\n"
         "- Do NOT translate headings, analysis, or text into Kannada, Hindi, or French unless the user's prompt is written 100% in that specific language.\n\n"
@@ -641,8 +722,6 @@ async def translation_output_node(state: State) -> State:
 def route_intent(state: State) -> str:
     if state.get("intent") == "CHAT":
         return "chat_response"
-    elif state.get("intent") == "CYBER":
-        return "cyber"
     return "query_splitter"
 
 def should_continue(state: State) -> str:
@@ -650,6 +729,8 @@ def should_continue(state: State) -> str:
     if "SECURITY OVERRIDE" in err or "Security Exception" in err:
         return "next_query_node"
     if err.startswith("Raw Backend Crash:") or err.startswith("AI Engine Error:") or "Unable to connect to the LLM" in err:
+        return "next_query_node"
+    if "Lost connection to MySQL" in err or "Can't connect to MySQL" in err:
         return "next_query_node"
     if err and state.get("retry_count", 0) <= 3:
         return "self_correct"
@@ -664,25 +745,31 @@ def has_more_queries(state: State) -> str:
 # ==================================================
 # 4. COMPILING THE STATE GRAPH
 # ==================================================
+def _timed_node(name: str, fn):
+    async def _wrapper(state: State) -> State:
+        t0 = time.perf_counter()
+        result = await fn(state)
+        _record_node_ms(name, (time.perf_counter() - t0) * 1000.0)
+        return result
+    return _wrapper
+
 workflow = StateGraph(State)
 
-workflow.add_node("translation_input", translation_input_node)
-workflow.add_node("intent_router", intent_router_node)
-workflow.add_node("chat_response", chat_response_node)
-workflow.add_node("cyber", cyber_node)
-workflow.add_node("query_splitter", query_splitter_node)
-workflow.add_node("generate_sql", generate_sql_node)
-workflow.add_node("execute_sql", execute_sql_node)
-workflow.add_node("self_correct", self_correct_node)
-workflow.add_node("next_query_node", next_query_node)
-workflow.add_node("analyze_data", analyze_data_node)
-workflow.add_node("translation_output", translation_output_node)
+workflow.add_node("translation_input", _timed_node("translation_input", translation_input_node))
+workflow.add_node("intent_router", _timed_node("intent_router", intent_router_node))
+workflow.add_node("chat_response", _timed_node("chat_response", chat_response_node))
+workflow.add_node("query_splitter", _timed_node("query_splitter", query_splitter_node))
+workflow.add_node("generate_sql", _timed_node("generate_sql", generate_sql_node))
+workflow.add_node("execute_sql", _timed_node("execute_sql", execute_sql_node))
+workflow.add_node("self_correct", _timed_node("self_correct", self_correct_node))
+workflow.add_node("next_query_node", _timed_node("next_query_node", next_query_node))
+workflow.add_node("analyze_data", _timed_node("analyze_data", analyze_data_node))
+workflow.add_node("translation_output", _timed_node("translation_output", translation_output_node))
 
 workflow.add_edge(START, "translation_input")
 workflow.add_edge("translation_input", "intent_router")
-workflow.add_conditional_edges("intent_router", route_intent, {"chat_response": "chat_response", "cyber": "cyber", "query_splitter": "query_splitter"})
+workflow.add_conditional_edges("intent_router", route_intent, {"chat_response": "chat_response", "query_splitter": "query_splitter"})
 workflow.add_edge("chat_response", "translation_output")
-workflow.add_edge("cyber", "translation_output")
 
 workflow.add_edge("query_splitter", "generate_sql")
 workflow.add_edge("generate_sql", "execute_sql")

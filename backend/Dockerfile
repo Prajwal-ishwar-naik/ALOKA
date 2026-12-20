@@ -1,6 +1,5 @@
 # ============================================================
-# Zoho Catalyst AppSail — Custom OCI Runtime Dockerfile
-# Backend: FastAPI + LangGraph + Zoho Catalyst SDK
+# Backend Dockerfile — FastAPI + LangGraph + SQLAlchemy
 # ============================================================
 
 FROM python:3.10-slim
@@ -8,9 +7,7 @@ FROM python:3.10-slim
 # Set environment variables
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
-
-# Default port for Catalyst AppSail (overridden by X_ZOHO_CATALYST_LISTEN_PORT at runtime)
-ENV X_ZOHO_CATALYST_LISTEN_PORT=9000
+ENV PORT=8000
 
 # Set working directory
 WORKDIR /app
@@ -26,14 +23,13 @@ COPY requirements.txt .
 
 # Install Python dependencies
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt && \
-    pip install --no-cache-dir zcatalyst-sdk langchain-ollama
+    pip install --no-cache-dir -r requirements.txt
 
-# Copy the entire backend application
+# Copy backend application source
 COPY . .
 
-# Expose the default port (informational only)
-EXPOSE 9000
+# Expose port 8000
+EXPOSE 8000
 
-# Start Uvicorn, dynamically binding to the Catalyst-provided port
-CMD ["sh", "-c", "uvicorn app.app:app --host 0.0.0.0 --port ${X_ZOHO_CATALYST_LISTEN_PORT:-9000}"]
+# Start Uvicorn backend server
+CMD ["sh", "-c", "uvicorn app.app:app --host 0.0.0.0 --port ${PORT:-8000}"]

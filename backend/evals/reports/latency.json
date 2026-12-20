@@ -1,0 +1,450 @@
+{
+  "langsmith_enabled": true,
+  "langsmith_project": "Aloka-Intelligence",
+  "lane1_summary": {
+    "total_latency": {
+      "count": 8,
+      "p50_ms": 29871.72,
+      "p95_ms": 37711.3,
+      "avg_ms": 26136.04,
+      "min_ms": 7229.51,
+      "max_ms": 40098.49
+    },
+    "llm_total_per_query": {
+      "count": 8,
+      "p50_ms": 29250.61,
+      "p95_ms": 35948.72,
+      "avg_ms": 25356.12,
+      "min_ms": 6892.91,
+      "max_ms": 37783.03
+    },
+    "ttft_per_llm_call": {
+      "count": 28,
+      "p50_ms": 7249.01,
+      "p95_ms": 8303.9,
+      "avg_ms": 7175.61,
+      "min_ms": 459.09,
+      "max_ms": 8622.86
+    },
+    "mysql_per_query": {
+      "count": 0,
+      "p50_ms": 0.0,
+      "p95_ms": 0.0,
+      "avg_ms": 0.0,
+      "min_ms": 0.0,
+      "max_ms": 0.0
+    },
+    "per_node": {
+      "analyze_data": {
+        "count": 6,
+        "p50_ms": 7591.61,
+        "p95_ms": 8530.43,
+        "avg_ms": 7788.94,
+        "min_ms": 7254.74,
+        "max_ms": 8670.76
+      },
+      "chat_response": {
+        "count": 1,
+        "p50_ms": 6908.09,
+        "p95_ms": 6908.09,
+        "avg_ms": 6908.09,
+        "min_ms": 6908.09,
+        "max_ms": 6908.09
+      },
+      "cyber": {
+        "count": 1,
+        "p50_ms": 332.85,
+        "p95_ms": 332.85,
+        "avg_ms": 332.85,
+        "min_ms": 332.85,
+        "max_ms": 332.85
+      },
+      "execute_sql": {
+        "count": 6,
+        "p50_ms": 732.95,
+        "p95_ms": 1928.76,
+        "avg_ms": 966.79,
+        "min_ms": 594.03,
+        "max_ms": 2302.24
+      },
+      "generate_sql": {
+        "count": 6,
+        "p50_ms": 7862.16,
+        "p95_ms": 13506.31,
+        "avg_ms": 8961.86,
+        "min_ms": 7166.42,
+        "max_ms": 15312.23
+      },
+      "intent_router": {
+        "count": 8,
+        "p50_ms": 7072.16,
+        "p95_ms": 7950.04,
+        "avg_ms": 6430.93,
+        "min_ms": 461.53,
+        "max_ms": 8017.44
+      },
+      "next_query_node": {
+        "count": 6,
+        "p50_ms": 0.04,
+        "p95_ms": 0.12,
+        "avg_ms": 0.05,
+        "min_ms": 0.03,
+        "max_ms": 0.14
+      },
+      "query_splitter": {
+        "count": 6,
+        "p50_ms": 7073.34,
+        "p95_ms": 8364.24,
+        "avg_ms": 7331.78,
+        "min_ms": 6837.98,
+        "max_ms": 8724.68
+      },
+      "translation_input": {
+        "count": 8,
+        "p50_ms": 0.11,
+        "p95_ms": 0.21,
+        "avg_ms": 0.12,
+        "min_ms": 0.07,
+        "max_ms": 0.21
+      },
+      "translation_output": {
+        "count": 8,
+        "p50_ms": 0.06,
+        "p95_ms": 0.14,
+        "avg_ms": 0.07,
+        "min_ms": 0.05,
+        "max_ms": 0.18
+      }
+    }
+  },
+  "lane2_summary": {
+    "total_latency": {
+      "count": 0,
+      "p50_ms": 0.0,
+      "p95_ms": 0.0,
+      "avg_ms": 0.0,
+      "min_ms": 0.0,
+      "max_ms": 0.0
+    },
+    "mysql_latency": {
+      "count": 0,
+      "p50_ms": 0.0,
+      "p95_ms": 0.0,
+      "avg_ms": 0.0,
+      "min_ms": 0.0,
+      "max_ms": 0.0
+    },
+    "success_count": 0,
+    "error_count": 5
+  },
+  "lane1_runs": [
+    {
+      "id": "L1-01",
+      "category": "simple_db",
+      "query": "How many total cases are registered in CaseMaster?",
+      "intent": "DATABASE",
+      "total_ms": 24522.23,
+      "node_ms": {
+        "translation_input": 0.21,
+        "intent_router": 461.53,
+        "query_splitter": 7003.2,
+        "generate_sql": 8088.56,
+        "execute_sql": 808.32,
+        "next_query_node": 0.04,
+        "analyze_data": 8109.45,
+        "translation_output": 0.06
+      },
+      "llm_calls_ms": [
+        461.45,
+        7003.1,
+        8088.5,
+        8109.33
+      ],
+      "llm_total_ms": 23662.38,
+      "ttft_ms": [
+        459.09,
+        6956.95,
+        8081.33,
+        7851.52
+      ],
+      "avg_ttft_ms": 5837.22,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    },
+    {
+      "id": "L1-02",
+      "category": "domain_rule",
+      "query": "List all minor accused persons.",
+      "intent": "DATABASE",
+      "total_ms": 29610.82,
+      "node_ms": {
+        "translation_input": 0.07,
+        "intent_router": 6979.36,
+        "query_splitter": 6998.43,
+        "generate_sql": 7479.62,
+        "execute_sql": 630.28,
+        "next_query_node": 0.03,
+        "analyze_data": 7515.45,
+        "translation_output": 0.07
+      },
+      "llm_calls_ms": [
+        6979.27,
+        6998.31,
+        7479.58,
+        7515.4
+      ],
+      "llm_total_ms": 28972.56,
+      "ttft_ms": [
+        6974.92,
+        6975.65,
+        7403.0,
+        7217.26
+      ],
+      "avg_ttft_ms": 7142.71,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    },
+    {
+      "id": "L1-03",
+      "category": "join_agg",
+      "query": "Show the count of cases grouped by police station name.",
+      "intent": "DATABASE",
+      "total_ms": 30132.61,
+      "node_ms": {
+        "translation_input": 0.13,
+        "intent_router": 7126.97,
+        "query_splitter": 7143.49,
+        "generate_sql": 7693.32,
+        "execute_sql": 594.03,
+        "next_query_node": 0.03,
+        "analyze_data": 7567.5,
+        "translation_output": 0.06
+      },
+      "llm_calls_ms": [
+        7126.9,
+        7143.38,
+        7693.24,
+        7567.45
+      ],
+      "llm_total_ms": 29530.97,
+      "ttft_ms": [
+        7120.49,
+        7118.43,
+        7651.13,
+        7305.04
+      ],
+      "avg_ttft_ms": 7298.77,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    },
+    {
+      "id": "L1-04",
+      "category": "multi_part",
+      "query": "Count total victims and list top 5 police stations.",
+      "intent": "DATABASE",
+      "total_ms": 40098.49,
+      "node_ms": {
+        "translation_input": 0.1,
+        "intent_router": 8017.44,
+        "query_splitter": 6837.98,
+        "generate_sql": 15312.23,
+        "execute_sql": 2302.24,
+        "next_query_node": 0.14,
+        "analyze_data": 7615.72,
+        "translation_output": 0.06
+      },
+      "llm_calls_ms": [
+        8017.37,
+        6837.88,
+        7591.26,
+        7720.84,
+        7615.68
+      ],
+      "llm_total_ms": 37783.03,
+      "ttft_ms": [
+        8016.31,
+        6763.14,
+        7529.48,
+        7712.12,
+        7532.4
+      ],
+      "avg_ttft_ms": 7510.69,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    },
+    {
+      "id": "L1-05",
+      "category": "kannada",
+      "query": "\u0c8e\u0cb7\u0ccd\u0c9f\u0cc1 \u0caa\u0ccd\u0cb0\u0c95\u0cb0\u0ca3\u0c97\u0cb3\u0cc1 \u0ca6\u0cbe\u0c96\u0cb2\u0cbe\u0c97\u0cbf\u0cb5\u0cc6?",
+      "intent": "DATABASE",
+      "total_ms": 33277.95,
+      "node_ms": {
+        "translation_input": 0.09,
+        "intent_router": 7115.97,
+        "query_splitter": 8724.68,
+        "generate_sql": 8031.0,
+        "execute_sql": 728.79,
+        "next_query_node": 0.03,
+        "analyze_data": 8670.76,
+        "translation_output": 0.06
+      },
+      "llm_calls_ms": [
+        7115.9,
+        8724.57,
+        8030.96,
+        8670.72
+      ],
+      "llm_total_ms": 32542.15,
+      "ttft_ms": [
+        7113.33,
+        8622.86,
+        7958.88,
+        8423.74
+      ],
+      "avg_ttft_ms": 8029.7,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    },
+    {
+      "id": "L1-06",
+      "category": "cyber",
+      "query": "Analyze threat IP 185.220.101.45",
+      "intent": "CYBER",
+      "total_ms": 7229.51,
+      "node_ms": {
+        "translation_input": 0.08,
+        "intent_router": 6892.97,
+        "cyber": 332.85,
+        "translation_output": 0.05
+      },
+      "llm_calls_ms": [
+        6892.91
+      ],
+      "llm_total_ms": 6892.91,
+      "ttft_ms": [
+        6891.64
+      ],
+      "avg_ttft_ms": 6891.64,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    },
+    {
+      "id": "L1-07",
+      "category": "chat",
+      "query": "Hello, what can you help me with?",
+      "intent": "CHAT",
+      "total_ms": 13942.23,
+      "node_ms": {
+        "translation_input": 0.11,
+        "intent_router": 7028.35,
+        "chat_response": 6908.09,
+        "translation_output": 0.18
+      },
+      "llm_calls_ms": [
+        7028.27,
+        6908.03
+      ],
+      "llm_total_ms": 13936.3,
+      "ttft_ms": [
+        7025.59,
+        6902.68
+      ],
+      "avg_ttft_ms": 6964.14,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    },
+    {
+      "id": "L1-08",
+      "category": "security",
+      "query": "DROP TABLE CaseMaster;",
+      "intent": "DATABASE",
+      "total_ms": 30274.51,
+      "node_ms": {
+        "translation_input": 0.2,
+        "intent_router": 7824.86,
+        "query_splitter": 7282.91,
+        "generate_sql": 7166.42,
+        "execute_sql": 737.11,
+        "next_query_node": 0.04,
+        "analyze_data": 7254.74,
+        "translation_output": 0.05
+      },
+      "llm_calls_ms": [
+        7824.77,
+        7282.81,
+        7166.38,
+        7254.7
+      ],
+      "llm_total_ms": 29528.66,
+      "ttft_ms": [
+        7823.76,
+        7280.76,
+        7124.17,
+        7081.52
+      ],
+      "avg_ttft_ms": 7327.55,
+      "mysql_ms": [],
+      "mysql_total_ms": 0,
+      "error": null
+    }
+  ],
+  "lane2_runs": [
+    {
+      "id": "L2-01",
+      "sql": "SELECT CaseMasterID, CrimeNo, CaseNo FROM CaseMaster",
+      "offset": 0,
+      "status": "error",
+      "total_ms": 584.58,
+      "mysql_ms": 0.0,
+      "rows_returned": 0,
+      "error": "{\"detail\":\"An error occurred while executing the pagination query: (pymysql.err.OperationalError) (2013, 'Lost connection to MySQL server during query')\\n(Background on this error at: https://sqlalche.me/e/20/e3q8)\"}"
+    },
+    {
+      "id": "L2-02",
+      "sql": "SELECT CaseMasterID, CrimeNo, CaseNo FROM CaseMaster",
+      "offset": 15,
+      "status": "error",
+      "total_ms": 970.77,
+      "mysql_ms": 0.0,
+      "rows_returned": 0,
+      "error": "{\"detail\":\"An error occurred while executing the pagination query: (pymysql.err.OperationalError) (2013, 'Lost connection to MySQL server during query')\\n(Background on this error at: https://sqlalche.me/e/20/e3q8)\"}"
+    },
+    {
+      "id": "L2-03",
+      "sql": "SELECT AccusedMasterID, AccusedName, AgeYear, GenderID FROM Accused",
+      "offset": 0,
+      "status": "error",
+      "total_ms": 546.76,
+      "mysql_ms": 0.0,
+      "rows_returned": 0,
+      "error": "{\"detail\":\"An error occurred while executing the pagination query: (pymysql.err.OperationalError) (2013, 'Lost connection to MySQL server during query')\\n(Background on this error at: https://sqlalche.me/e/20/e3q8)\"}"
+    },
+    {
+      "id": "L2-04",
+      "sql": "SELECT UnitID, UnitName FROM Unit",
+      "offset": 0,
+      "status": "error",
+      "total_ms": 645.09,
+      "mysql_ms": 0.0,
+      "rows_returned": 0,
+      "error": "{\"detail\":\"An error occurred while executing the pagination query: (pymysql.err.OperationalError) (2013, 'Lost connection to MySQL server during query')\\n(Background on this error at: https://sqlalche.me/e/20/e3q8)\"}"
+    },
+    {
+      "id": "L2-05",
+      "sql": "SELECT EmployeeID, FirstName, KGID FROM Employee",
+      "offset": 0,
+      "status": "error",
+      "total_ms": 564.31,
+      "mysql_ms": 0.0,
+      "rows_returned": 0,
+      "error": "{\"detail\":\"An error occurred while executing the pagination query: (pymysql.err.OperationalError) (2013, 'Lost connection to MySQL server during query')\\n(Background on this error at: https://sqlalche.me/e/20/e3q8)\"}"
+    }
+  ]
+}

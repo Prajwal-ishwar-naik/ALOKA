@@ -3,7 +3,10 @@
 __pycache__/
 venv/
 .venv/
+.venv_old/
 myenv/
 *.log
 node_modules/
+.deepeval/
+.pytest_cache/
 

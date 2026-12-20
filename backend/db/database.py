@@ -29,6 +29,28 @@ class CatalystResult:
     def fetchall(self):
         return self._rows
 
+_MYSQL_ENGINE = None
+
+def _get_mysql_engine():
+    global _MYSQL_ENGINE
+    if _MYSQL_ENGINE is None:
+        db_user = os.environ.get("DB_USER", "root")
+        db_password = os.environ.get("DB_PASSWORD", "")
+        db_host = os.environ.get("DB_HOST", "localhost")
+        db_port = os.environ.get("DB_PORT", "3306")
+        db_name = os.environ.get("DB_NAME", "KarnatakaPoliceFIRDB")
+        encoded_password = db_password.replace("@", "%40")
+        database_url = f"mysql+pymysql://{db_user}:{encoded_password}@{db_host}:{db_port}/{db_name}"
+        _MYSQL_ENGINE = create_engine(
+            database_url,
+            pool_pre_ping=True,
+            pool_recycle=1800,
+            pool_size=5,
+            max_overflow=10,
+            connect_args={"connect_timeout": 10},
+        )
+    return _MYSQL_ENGINE
+
 class CatalystConnection:
     def __enter__(self):
         return self
@@ -57,16 +79,7 @@ class CatalystConnection:
             return CatalystResult(flattened_rows)
         except Exception as e:
             logger.warning(f"Catalyst ZCQL failed ({e}). Falling back to local MySQL/SQLAlchemy for offline presentation.")
-            # Fallback to standard MySQL connection so development/presentation works 100% offline
-            db_user = os.environ.get("DB_USER", "root")
-            db_password = os.environ.get("DB_PASSWORD", "")
-            db_host = os.environ.get("DB_HOST", "localhost")
-            db_port = os.environ.get("DB_PORT", "3306")
-            db_name = os.environ.get("DB_NAME", "KarnatakaPoliceFIRDB")
-            encoded_password = db_password.replace("@", "%40")
-            database_url = f"mysql+pymysql://{db_user}:{encoded_password}@{db_host}:{db_port}/{db_name}"
-            
-            engine = create_engine(database_url, pool_pre_ping=True, pool_recycle=3600)
+            engine = _get_mysql_engine()
             with engine.connect() as conn:
                 res = conn.execute(statement, *args, **kwargs)
                 if res.returns_rows:
